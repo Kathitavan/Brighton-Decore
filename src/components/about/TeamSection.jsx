@@ -1,7 +1,8 @@
 // src/components/about/TeamSection.jsx
 import React, { useRef, useState } from 'react';
 import { motion, useInView } from 'framer-motion';
-import { Sparkles, Linkedin, Mail, ArrowUpRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Sparkles, ArrowUpRight } from 'lucide-react';
 
 const teamMembers = [
   {
@@ -27,7 +28,7 @@ const teamMembers = [
   },
 ];
 
-const TeamCard = ({ member, index }) => {
+const TeamCard = ({ member, index, onContact }) => {
   const cardRef = useRef(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [isHovered, setIsHovered] = useState(false);
@@ -106,6 +107,8 @@ const TeamCard = ({ member, index }) => {
           </span>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              onClick={() => onContact(member)}
               aria-label={`Contact ${member.name}`}
               className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/70 hover:bg-[#C9A55A] hover:text-[#0F0E0C] hover:border-[#C9A55A] transition-colors duration-300"
             >
@@ -120,8 +123,19 @@ const TeamCard = ({ member, index }) => {
 };
 
 const TeamSection = () => {
+  const navigate = useNavigate();
   const sectionRef = useRef(null);
   const isInView = useInView(sectionRef, { once: true, margin: '-100px' });
+
+  const handleContactMember = (member) => {
+    navigate('/contact?type=team#contact-form', {
+      state: {
+        type: 'team',
+        message: `Consultation inquiry directed to ${member.name} (${member.role}).`,
+        navToken: Date.now(),
+      },
+    });
+  };
 
   return (
     <section
@@ -170,7 +184,7 @@ const TeamSection = () => {
         {/* Team Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {teamMembers.map((member, idx) => (
-            <TeamCard key={member.name} member={member} index={idx} />
+            <TeamCard key={member.name} member={member} index={idx} onContact={handleContactMember} />
           ))}
         </div>
 

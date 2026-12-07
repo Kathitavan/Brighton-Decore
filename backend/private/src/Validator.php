@@ -281,12 +281,20 @@ final class Validator
             'rugColor' => 20,
             'rugPattern' => 30,
             'lightMode' => 20,
+            'ceilingLightOn' => 1,
+            'floorLampOn' => 1,
+            'fanOn' => 1,
+            'plantOn' => 1,
+            'decorOn' => 1,
+            'configUrl' => 500,
         ];
         $clean = [];
         foreach ($allowedKeys as $key => $maxLen) {
             if (array_key_exists($key, $roomLook)) {
                 $v = $roomLook[$key];
-                if (is_numeric($v)) {
+                if (is_bool($v)) {
+                    $clean[$key] = $v;
+                } elseif (is_numeric($v)) {
                     $clean[$key] = (float)$v;
                 } elseif (is_string($v)) {
                     $clean[$key] = self::cleanText($v, $maxLen);

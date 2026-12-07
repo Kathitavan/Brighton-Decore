@@ -1,30 +1,42 @@
 import { useEffect, useState } from 'react';
+import { useMotionValue } from 'framer-motion';
 
 export const useCursorFollower = () => {
-  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const x = useMotionValue(-100);
+  const y = useMotionValue(-100);
   const [isHovering, setIsHovering] = useState(false);
+  const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
+    const finePointer = window.matchMedia?.('(pointer: fine)')?.matches;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (!finePointer || reducedMotion) {
+      return undefined;
+    }
+
     const onMouseMove = (e) => {
-      setPosition({ x: e.clientX, y: e.clientY });
+      if (!enabled) setEnabled(true);
+      x.set(e.clientX - 12);
+      y.set(e.clientY - 12);
     };
 
-    const onMouseEnter = (e) => {
-      if (e.target.tagName === 'A' || e.target.tagName === 'BUTTON' || e.target.closest('button') || e.target.closest('a')) {
-        setIsHovering(true);
-      } else {
-        setIsHovering(false);
-      }
+    const onMouseOver = (e) => {
+      const target = e.target;
+      const hoveringInteractive =
+        target?.tagName === 'A' ||
+        target?.tagName === 'BUTTON' ||
+        Boolean(target?.closest?.('button, a'));
+      setIsHovering((prev) => (prev === hoveringInteractive ? prev : hoveringInteractive));
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseover', onMouseEnter);
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    window.addEventListener('mouseover', onMouseOver, { passive: true });
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseover', onMouseEnter);
+      window.removeEventListener('mouseover', onMouseOver);
     };
-  }, []);
+  }, [enabled, x, y]);
 
-  return { position, isHovering };
+  return { x, y, isHovering, enabled };
 };

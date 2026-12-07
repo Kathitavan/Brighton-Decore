@@ -8,6 +8,7 @@ import WorldGlobe from '../components/contact/WorldGlobe';
 import ModernMap from '../components/contact/ModernMap';
 import InnovativeAddressBlock from '../components/common/InnovativeAddressBlock';
 import { company, faqItems } from '../config/company';
+import { BLIND_PRODUCTS } from '../data/roomProducts';
 import { fetchCsrfToken, submitLead } from '../services/leadService';
 import styles from '../styles/pages/contact.module.css';
 
@@ -17,6 +18,70 @@ const TIME_WINDOWS = [
   'Late Afternoon (3:00 PM - 5:00 PM)',
   'Flexible / Any Time',
 ];
+
+function mapCategoryToServiceOption(category) {
+  const c = (category || '').toLowerCase();
+  if (c.includes('blind')) return 'Window Blinds (Roller, Zebra, Honeycomb)';
+  if (c.includes('drapery') || c.includes('curtain') || c.includes('covering')) return 'Custom Drapery & Curtains';
+  if (c.includes('motor')) return 'Smart Motorized Shading & Automation';
+  if (c.includes('floor')) return 'Luxury Flooring';
+  return 'Free Site Measurement & Consultation';
+}
+
+function decodeRoomLookFromParams(params) {
+  if (!params.has('blind') && !params.has('curtain') && !params.has('floor') && !params.has('wall') && !params.has('light')) {
+    return null;
+  }
+  return {
+    blindType: params.get('blind') || 'none',
+    blindOpen: params.has('bOpen') ? parseFloat(params.get('bOpen')) : 0.2,
+    curtainColor: params.get('curtain') || 'none',
+    curtainOpen: params.has('cOpen') ? parseFloat(params.get('cOpen')) : 0.65,
+    floorType: params.get('floor') || 'lightoak',
+    wallColor: params.has('wall') ? `#${params.get('wall').replace(/^#/, '')}` : '#F5F0E8',
+    sofaColor: params.has('sofa') ? `#${params.get('sofa').replace(/^#/, '')}` : '#ECE7DE',
+    sofaStyle: params.get('sofaStyle') || 'modern',
+    rugColor: params.get('rug') ? (params.get('rug') === 'none' ? 'none' : `#${params.get('rug').replace(/^#/, '')}`) : '#D8D4CC',
+    rugPattern: params.get('rugPat') || 'solid',
+    lightMode: params.get('light') || 'bright',
+  };
+}
+
+function formatRoomLookSummary(roomLook, configUrl) {
+  if (!roomLook) return '';
+  const blindObj = BLIND_PRODUCTS.find((b) => b.id === roomLook.blindType);
+  const blindLabel = roomLook.blindType && roomLook.blindType !== 'none'
+    ? `${blindObj?.name || roomLook.blindType} (${Math.round((roomLook.blindOpen ?? 0.2) * 100)}% Open${blindObj?.materialBadge ? `, ${blindObj.materialBadge}` : ''})`
+    : 'None (Bare Window)';
+  const curtainLabel = roomLook.curtainColor && roomLook.curtainColor !== 'none'
+    ? `${roomLook.curtainColor} (${Math.round((roomLook.curtainOpen ?? 0.65) * 100)}% Parted)`
+    : 'None';
+
+  const lines = [
+    '3D Room Studio Specifications:',
+    `• Window Blinds: ${blindLabel}`,
+    `• Drapery / Curtains: ${curtainLabel}`,
+    `• Room Flooring: ${roomLook.floorType || 'lightoak'}`,
+    `• Wall Tone: ${roomLook.wallColor || '#F5F0E8'}`,
+    `• Seating: ${roomLook.sofaStyle || 'modern'} (${roomLook.sofaColor || '#ECE7DE'})`,
+    `• Lighting Ambiance: ${roomLook.lightMode || 'bright'}`,
+  ];
+  if (configUrl) {
+    lines.push(`• 3D Look Reference: ${configUrl}`);
+  }
+  return lines.join('\n');
+}
+
+function buildQuoteMessage({ productName, productId, category, finish, material, variant, productDesc }) {
+  const parts = [`Price quote inquiry for ${productName || 'Custom Product'}.`];
+  if (finish) parts.push(`Selected finish: ${finish}.`);
+  if (material) parts.push(`Material/Fabric: ${material}.`);
+  if (variant) parts.push(`Specification: ${variant}.`);
+  if (category) parts.push(`Category: ${category}.`);
+  if (productId) parts.push(`Product ID: ${productId}.`);
+  if (productDesc) parts.push(`Details: ${productDesc}`);
+  return parts.join(' ');
+}
 
 function getLocalTodayIso() {
   const now = new Date();
@@ -30,18 +95,42 @@ const Contact = () => {
   const location = useLocation();
   const todayIso = useMemo(() => getLocalTodayIso(), []);
 
-  const [formState, setFormState] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    service: '',
-    subject: '',
-    message: '',
-    website: '', // Honeypot field
-    preferredDate: '',
-    preferredTime: '',
-    propertyAddress: '',
+  const [formState, setFormState] = useState(() => {
+    let draft = {};
+    try {
+      draft = JSON.parse(sessionStorage.getItem('brighton_contact_draft') || '{}') || {};
+    } catch {
+      draft = {};
+    }
+    return {
+      name: draft.name || '',
+      email: draft.email || '',
+      phone: draft.phone || '',
+      service: '',
+      subject: '',
+      message: '',
+      website: '', // Honeypot field
+      preferredDate: '',
+      preferredTime: '',
+      propertyAddress: draft.propertyAddress || '',
+    };
   });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        'brighton_contact_draft',
+        JSON.stringify({
+          name: formState.name,
+          email: formState.email,
+          phone: formState.phone,
+          propertyAddress: formState.propertyAddress,
+        })
+      );
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [formState.name, formState.email, formState.phone, formState.propertyAddress]);
 
   const [leadType, setLeadType] = useState('measurement');
   const [loading, setLoading] = useState(false);
@@ -51,7 +140,12 @@ const Contact = () => {
   const [submissionMeta, setSubmissionMeta] = useState(null);
   const [referenceId, setReferenceId] = useState('');
   const [expandedFaq, setExpandedFaq] = useState(null);
+  const [contextBadge, setContextBadge] = useState(null);
+  const [activeProductMeta, setActiveProductMeta] = useState({ productName: '', productId: '' });
+  const [activeRoomLook, setActiveRoomLook] = useState(null);
+  const [activeScreenshot, setActiveScreenshot] = useState(null);
   const formRef = useRef(null);
+  const formCardRef = useRef(null);
   const isInView = useInView(formRef, { once: true, margin: '-50px' });
 
   const isAppointmentMode = leadType === 'measurement' || leadType === 'consultation';
@@ -63,46 +157,181 @@ const Contact = () => {
     });
   }, []);
 
-  // Handle incoming route handshakes (3D studio, quote, measurement, team, general)
+  // Reliable auto-scroll to #contact-form after route render & Framer Motion transition
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const hasIntent =
+      location.hash === '#contact-form' ||
+      Boolean(location.state?.type) ||
+      Boolean(location.state?.roomLook) ||
+      params.has('type') ||
+      params.has('productId');
+
+    if (!hasIntent) return;
+
+    let cancelled = false;
+    let attempts = 0;
+    const timers = [];
+
+    const scrollToForm = (smooth = true) => {
+      if (cancelled) return false;
+      const target = formCardRef.current || document.getElementById('contact-form');
+      if (!target) return false;
+
+      const rect = target.getBoundingClientRect();
+      const targetTop = Math.max(0, rect.top + window.scrollY - 104);
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      const lenis = window.__brightonLenis;
+
+      if (lenis && typeof lenis.scrollTo === 'function') {
+        lenis.scrollTo(targetTop, {
+          duration: !smooth || reducedMotion ? 0 : 0.75,
+          immediate: !smooth || reducedMotion,
+        });
+      }
+      if (!lenis || !smooth || reducedMotion) {
+        window.scrollTo({
+          top: targetTop,
+          left: 0,
+          behavior: !smooth || reducedMotion ? 'auto' : 'smooth',
+        });
+      }
+      return true;
+    };
+
+    const ensureLanded = () => {
+      if (cancelled) return;
+      const target = formCardRef.current || document.getElementById('contact-form');
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      // Re-align immediately if layout shift or transition interrupted initial smooth scroll
+      if (rect.top > 180 || rect.top < 20) {
+        scrollToForm(false);
+      }
+    };
+
+    const tryScroll = () => {
+      if (cancelled) return;
+      if (scrollToForm(true)) {
+        timers.push(setTimeout(ensureLanded, 650));
+        timers.push(setTimeout(ensureLanded, 1150));
+        return;
+      }
+      if (attempts < 15) {
+        attempts += 1;
+        timers.push(setTimeout(() => requestAnimationFrame(tryScroll), 60));
+      }
+    };
+
+    timers.push(setTimeout(() => requestAnimationFrame(tryScroll), 120));
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => clearTimeout(id));
+    };
+  }, [location.key, location.hash, location.search, location.state]);
+
+  // Handle incoming route handshakes (state + URL query params) while preventing stale prefill
   useEffect(() => {
     const state = location.state || {};
-    const determinedType = state.type || (state.roomLook ? '3d_studio' : 'measurement');
+    const params = new URLSearchParams(location.search);
+
+    const urlType = params.get('type');
+    const urlSource = params.get('source');
+    const determinedType =
+      state.type ||
+      urlType ||
+      (state.roomLook || urlSource === '3d_studio' ? '3d_studio' : 'measurement');
+
+    const source = state.source || urlSource || '';
+    const decodedUrlRoom = decodeRoomLookFromParams(params);
+    const resolvedRoomLook = state.roomLook || (decodedUrlRoom ? { ...decodedUrlRoom, configUrl: window.location.href.split('#')[0] } : null);
+    if (resolvedRoomLook && state.configUrl && !resolvedRoomLook.configUrl) {
+      resolvedRoomLook.configUrl = state.configUrl;
+    }
+
     setLeadType(determinedType);
+    setSubmitted(false);
     setError(null);
     setFieldErrors({});
+    setActiveRoomLook(resolvedRoomLook);
+    setActiveScreenshot(state.screenshotBase64 || null);
 
-    if (determinedType === '3d_studio' && state.roomLook) {
-      const { blindType, curtainColor, floorType, wallColor } = state.roomLook;
+    if (determinedType === 'quote') {
+      const pid = state.productId || params.get('productId') || '';
+      const catalogMatch = BLIND_PRODUCTS.find((b) => b.id === pid);
+      const productName = state.productName || params.get('productName') || catalogMatch?.name || 'Custom Product';
+      const category = state.category || params.get('category') || (catalogMatch ? 'Blinds' : '');
+      const finish = state.finish ?? params.get('finish') ?? '';
+      const material = state.material || params.get('material') || catalogMatch?.materialBadge || '';
+      const variant = state.variant || params.get('variant') || catalogMatch?.lightControl || '';
+      const productDesc = state.productDesc || catalogMatch?.shortDesc || '';
+
+      setActiveProductMeta({ productName, productId: pid });
+      setContextBadge({
+        label: 'Selected Product Quote',
+        summary: [productName, finish && `Finish: ${finish}`, material && `Material: ${material}`].filter(Boolean).join(' · '),
+      });
+
+      setFormState((prev) => ({
+        ...prev,
+        service: mapCategoryToServiceOption(category),
+        subject: `Price Quote Request: ${productName}`,
+        message: state.message || buildQuoteMessage({ productName, productId: pid, category, finish, material, variant, productDesc }),
+      }));
+    } else if (determinedType === '3d_studio' && resolvedRoomLook) {
+      setActiveProductMeta({ productName: '', productId: '' });
+      setContextBadge({
+        label: '3D Room Studio Design',
+        summary: `Blinds: ${resolvedRoomLook.blindType || 'none'} · Floor: ${resolvedRoomLook.floorType || 'lightoak'} · Lighting: ${resolvedRoomLook.lightMode || 'bright'}`,
+      });
       setFormState((prev) => ({
         ...prev,
         service: 'Window Blinds & Custom Room Look',
         subject: '3D Room Studio Design Consultation',
-        message: `Inquiry from 3D Room Studio:\n• Blinds: ${blindType || 'None'}\n• Drapery: ${curtainColor !== 'none' ? 'Yes' : 'None'}\n• Room Floor Tone: ${floorType || 'Standard'}\n• Wall Tone: ${wallColor || '#F5F0E8'}\nLooking for an in-home measurement and detailed quote.`,
-      }));
-    } else if (determinedType === 'quote') {
-      const defaultSubject = `Price Quote Request: ${state.productName || 'Custom Product'}`;
-      setFormState((prev) => ({
-        ...prev,
-        service: state.category ? `${state.category} Quote` : 'Product Price Quote',
-        subject: defaultSubject,
-        message: state.message || `Price quote inquiry for: ${state.productName || 'Custom Product'}${state.productId ? ` (${state.productId})` : ''}${state.finish ? ` in ${state.finish} finish` : ''}.`,
+        message: `${formatRoomLookSummary(resolvedRoomLook, state.configUrl || resolvedRoomLook.configUrl)}\nLooking for an in-home measurement and detailed quote.`,
       }));
     } else if (determinedType === 'measurement' || determinedType === 'consultation') {
+      setActiveProductMeta({ productName: '', productId: '' });
+      const targetService = source === '3d_studio'
+        ? 'Free In-Home Measurement'
+        : (state.serviceName || 'Free Site Measurement & Consultation');
+
+      if (resolvedRoomLook) {
+        setContextBadge({
+          label: '3D Room Studio Appointment',
+          summary: `Blinds: ${resolvedRoomLook.blindType || 'none'} · Floor: ${resolvedRoomLook.floorType || 'lightoak'} · Service: ${targetService}`,
+        });
+      } else if (state.projectName) {
+        setContextBadge({
+          label: 'Portfolio Reference',
+          summary: state.projectName,
+        });
+      } else {
+        setContextBadge(null);
+      }
+
       setFormState((prev) => ({
         ...prev,
-        service: state.serviceName || prev.service || 'Free Site Measurement & Consultation',
-        subject: prev.subject || 'Free Site Measurement Booking',
-        message: state.message || prev.message || '',
+        service: targetService,
+        subject: targetService,
+        message: state.message || (resolvedRoomLook
+          ? `${formatRoomLookSummary(resolvedRoomLook, state.configUrl || resolvedRoomLook.configUrl)}\nRequesting a Free In-Home Measurement based on this 3D Room Studio design.`
+          : (state.navToken || state.serviceName || state.projectName ? '' : prev.message)),
       }));
     } else if (determinedType === 'team') {
+      setActiveProductMeta({ productName: '', productId: '' });
+      setContextBadge(null);
       setFormState((prev) => ({
         ...prev,
         service: 'Design Consultation',
         subject: 'Custom Fabrication Inquiry — Design Team',
         message: state.message || 'Inquiry from website: Talk to Our Team about custom fabrications.',
       }));
+    } else {
+      setActiveProductMeta({ productName: '', productId: '' });
+      setContextBadge(null);
     }
-  }, [location.state]);
+  }, [location.key, location.state, location.search]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -195,21 +424,21 @@ const Contact = () => {
         website: formState.website, // Honeypot (silent drop if filled)
       };
 
-      if (location.state?.roomLook) {
-        payload.roomLook = location.state.roomLook;
-        if (location.state?.screenshotBase64) {
-          payload.screenshotBase64 = location.state.screenshotBase64;
+      if (activeRoomLook) {
+        payload.roomLook = activeRoomLook;
+        if (activeScreenshot) {
+          payload.screenshotBase64 = activeScreenshot;
         }
       }
 
       if (isAppointmentMode) {
-        payload.serviceName = formState.service || location.state?.serviceName || 'Free Site Measurement';
+        payload.serviceName = formState.service || location.state?.serviceName || 'Free In-Home Measurement';
         payload.preferredDate = formState.preferredDate;
         payload.preferredTime = formState.preferredTime;
         payload.propertyAddress = formState.propertyAddress.trim();
       } else if (leadType === 'quote') {
-        payload.productName = location.state?.productName;
-        payload.productId = location.state?.productId;
+        payload.productName = activeProductMeta.productName || location.state?.productName;
+        payload.productId = activeProductMeta.productId || location.state?.productId;
       }
 
       const res = await submitLead(payload);
@@ -413,10 +642,12 @@ const Contact = () => {
 
               {/* Right 6 Columns: VIP Concierge Measurement Booking & Contact Form */}
               <motion.div
+                id="contact-form"
+                ref={formCardRef}
                 initial={{ opacity: 0, y: 30 }}
                 animate={isInView ? { opacity: 1, y: 0 } : {}}
                 transition={{ duration: 0.8, delay: 0.15 }}
-                className="lg:col-span-6"
+                className="lg:col-span-6 scroll-mt-28"
               >
                 {submitted ? (
                   <div className="h-full min-h-[480px] flex flex-col items-center justify-center text-center p-8 md:p-12 rounded-3xl bg-[#0E1E17]/95 border border-[#52B788]/40 backdrop-blur-2xl shadow-[0_30px_80px_rgba(0,0,0,0.85)]">
@@ -554,6 +785,18 @@ const Contact = () => {
                       </div>
                     </div>
 
+                    {/* Pre-loaded Context Banner (Product Quote or 3D Studio Selection) */}
+                    {contextBadge && (
+                      <div className="mb-5 p-3.5 rounded-xl bg-[#52B788]/10 border border-[#52B788]/30 text-xs font-sans">
+                        <div className="text-[10px] uppercase tracking-[0.18em] text-[#52B788] font-bold mb-0.5">
+                          {contextBadge.label}
+                        </div>
+                        <div className="text-white/90 font-medium leading-snug">
+                          {contextBadge.summary}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Error Banner */}
                     {error && (
                       <div role="alert" className="mb-6 p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs font-sans flex items-start gap-3">
@@ -651,6 +894,7 @@ const Contact = () => {
                             className={styles.formInput}
                           >
                             <option value="" className="bg-[#0A120E] text-white">Select a service...</option>
+                            <option className="bg-[#0A120E] text-white">Free In-Home Measurement</option>
                             <option className="bg-[#0A120E] text-white">Free Site Measurement & Consultation</option>
                             <option className="bg-[#0A120E] text-white">Window Blinds & Custom Room Look</option>
                             <option className="bg-[#0A120E] text-white">Window Blinds (Roller, Zebra, Honeycomb)</option>

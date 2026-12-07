@@ -5,7 +5,8 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Html, OrbitControls, Environment } from '@react-three/drei';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as THREE from 'three';
-import { Sparkles, Shield, Ruler, Layers, Sliders, Sun, Moon, RefreshCcw, ArrowRight, Eye, Check } from 'lucide-react';
+import { Sparkles, Shield, Ruler, Layers, Sliders, RefreshCcw } from 'lucide-react';
+import { useViewportVisibility } from '../../hooks/useViewportVisibility';
 
 const fabricTints = [
   { id: 'linen', name: 'Linen White', hex: '#FAF8F5', roughness: 0.4, sheenColor: '#D9C5A0' },
@@ -45,6 +46,8 @@ function SculptedSFoldCurtain({ isLeft, curtainOpen, fabricTint, breezeAmount = 
     geo.computeVertexNormals();
     return geo;
   }, [width, height, segsX, segsY]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   // Animate curtain gather X position, scale, and subtle airflow breeze in useFrame
   useFrame((state, delta) => {
@@ -277,6 +280,7 @@ function OutdoorLandscapeBackdrop({ lightMode }) {
 }
 
 const WindowCurtainShowcase = () => {
+  const { ref: visibilityRef, isActive: isCanvasActive } = useViewportVisibility();
   const [curtainOpen, setCurtainOpen] = useState(0.4); // 0 = closed, 1 = open
   const [blindTilt, setBlindTilt] = useState(0.75); // 0 = closed, 1 = open
   const [activeTint, setActiveTint] = useState(fabricTints[0]);
@@ -284,7 +288,7 @@ const WindowCurtainShowcase = () => {
   const [webglError, setWebglError] = useState(false);
 
   return (
-    <section className="my-12 rounded-3xl bg-[#FAF8F5] border border-[#2B1F17]/12 overflow-hidden shadow-xl">
+    <section ref={visibilityRef} className="my-12 rounded-3xl bg-[#FAF8F5] border border-[#2B1F17]/12 overflow-hidden shadow-xl">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-0">
         
         {/* Left Column: Architectural Editorial Content & Controls */}
@@ -443,7 +447,9 @@ const WindowCurtainShowcase = () => {
         <div className={`lg:col-span-7 h-[480px] lg:h-auto min-h-[460px] relative bg-gradient-to-b ${activeLight.bgGradient} transition-colors duration-700`}>
           {!webglError ? (
             <Canvas
+              frameloop={isCanvasActive ? 'always' : 'demand'}
               shadows
+              dpr={[1, 1.5]}
               camera={{ position: [0, 0, 4.3], fov: 44 }}
               gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
               className="w-full h-full cursor-grab active:cursor-grabbing"

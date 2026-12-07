@@ -55,19 +55,24 @@ const Hero = () => {
   const navigate = useNavigate();
   const heroRef = useRef(null);
   const videoRef = useRef(null);
+  const progressBarRef = useRef(null);
 
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [isVideoReady, setIsVideoReady] = useState(false);
   const [atmosphere, setAtmosphere] = useState('natural');
-  const [progress, setProgress] = useState(0);
+  const [shouldDisableVideo] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const saveData = navigator.connection?.saveData;
+    return Boolean(reduced || saveData);
+  });
 
-  // 1. Instant Safe Autoplay & Lifecycle Handling
+  // 1. Instant Safe Autoplay & Lifecycle Handling (zero React re-renders on timeupdate)
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || shouldDisableVideo) return;
 
-    // React JSX doesn't always bind muted attribute reliably on initial render
     video.muted = true;
     video.defaultMuted = true;
     video.playsInline = true;
@@ -78,8 +83,7 @@ const Hero = () => {
       if (playPromise !== undefined) {
         playPromise
           .then(() => setIsPlaying(true))
-          .catch((err) => {
-            console.warn('Autoplay waiting for gesture:', err);
+          .catch(() => {
             setIsPlaying(false);
           });
       }
@@ -93,36 +97,44 @@ const Hero = () => {
     }
 
     const onTimeUpdate = () => {
-      if (video.duration) {
-        setProgress((video.currentTime / video.duration) * 100);
+      if (video.duration && progressBarRef.current) {
+        const ratio = Math.min(1, Math.max(0, video.currentTime / video.duration));
+        progressBarRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (!video.paused) video.pause();
+      } else if (isPlaying) {
+        video.play().catch(() => {});
       }
     };
 
     video.addEventListener('timeupdate', onTimeUpdate);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       video.removeEventListener('timeupdate', onTimeUpdate);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, []);
+  }, [shouldDisableVideo, isPlaying]);
 
   // 2. Viewport-Aware Resource Optimization
-  // Automatically pause decoding when scrolled out of view to eliminate scroll lag & frame drops
   useEffect(() => {
     const video = videoRef.current;
     const heroEl = heroRef.current;
-    if (!video || !heroEl || !window.IntersectionObserver) return;
+    if (!video || !heroEl || shouldDisableVideo || !window.IntersectionObserver) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting && !document.hidden) {
             if (video.paused && isPlaying) {
               video.play().catch(() => {});
             }
-          } else {
-            if (!video.paused) {
-              video.pause();
-            }
+          } else if (!video.paused) {
+            video.pause();
           }
         });
       },
@@ -131,7 +143,7 @@ const Hero = () => {
 
     observer.observe(heroEl);
     return () => observer.disconnect();
-  }, [isPlaying]);
+  }, [isPlaying, shouldDisableVideo]);
 
   // Toggle Video Playback
   const togglePlay = () => {
@@ -194,24 +206,26 @@ const Hero = () => {
           fetchpriority="high"
         />
 
-        {/* 4K Hardware-Accelerated Video with Live Atmosphere Color Grading */}
-        <video
-          ref={videoRef}
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="auto"
-          onPlaying={() => setIsVideoReady(true)}
-          onCanPlay={() => setIsVideoReady(true)}
-          className={`w-full h-full object-cover object-center transition-all duration-700 ${
-            isVideoReady ? 'opacity-100' : 'opacity-0'
-          }`}
-          style={{ filter: currentAtmo.filter }}
-        >
-          <source src="/assets/videos/home/hero-background.mp4" type="video/mp4" />
-          <source src="/assets/videos/home/LUXURY INTERIOR DESIGN.mp4" type="video/mp4" />
-        </video>
+        {/* Hardware-Accelerated Video with Live Atmosphere Color Grading */}
+        {!shouldDisableVideo && (
+          <video
+            ref={videoRef}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            poster="/assets/imgs/home/hero-main.jpg"
+            onPlaying={() => setIsVideoReady(true)}
+            onCanPlay={() => setIsVideoReady(true)}
+            className={`w-full h-full object-cover object-center transition-opacity duration-700 ${
+              isVideoReady ? 'opacity-100' : 'opacity-0'
+            }`}
+            style={{ filter: currentAtmo.filter }}
+          >
+            <source src="/assets/videos/home/hero-background.mp4" type="video/mp4" />
+          </video>
+        )}
 
         {/* Dynamic Architectural Vignette based on Atmosphere */}
         <div
@@ -315,7 +329,7 @@ const Hero = () => {
             >
               <button
                 id="hero-cta-measurement"
-                onClick={() => navigate('/contact', { state: { type: 'measurement' } })}
+                onClick={() => navigate('/contact?type=measurement#contact-form', { state: { type: 'measurement', navToken: Date.now() } })}
                 className="group relative inline-flex items-center justify-center gap-3 bg-[#C9A55A] text-[#0A0908] px-8 py-4 text-[11px] uppercase font-bold tracking-[0.2em] font-sans hover:bg-white transition-all duration-300 shadow-[0_10px_30px_rgba(201,165,90,0.35)] transform hover:-translate-y-0.5 rounded-full"
               >
                 <Ruler size={15} />
@@ -437,11 +451,12 @@ const Hero = () => {
         </div>
       </div>
 
-      {/* 4. Real-time Video Timeline Scrubber Bar along bottom of hero */}
+      {/* 4. Real-time Video Timeline Scrubber Bar along bottom of hero (GPU transform, zero React re-render) */}
       <div className="absolute bottom-0 inset-x-0 h-0.5 bg-white/10 z-20">
         <div
-          className="h-full bg-gradient-to-r from-[#C9A55A] to-[#E5CF9E] transition-all duration-200"
-          style={{ width: `${progress}%` }}
+          ref={progressBarRef}
+          className="h-full w-full origin-left bg-gradient-to-r from-[#C9A55A] to-[#E5CF9E]"
+          style={{ transform: 'scaleX(0)' }}
         />
       </div>
 

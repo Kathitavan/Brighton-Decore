@@ -101,7 +101,7 @@ const TiltCard = ({ children, className = '' }) => {
 
 const TimelineItem = ({ milestone, index, total }) => {
   const itemRef = useRef(null);
-  const isInView = useInView(itemRef, { once: false, margin: '-100px' });
+  const isInView = useInView(itemRef, { once: true, margin: '-80px' });
   const IconComponent = milestone.icon;
 
   const isEven = index % 2 === 0;
@@ -147,11 +147,6 @@ const TimelineItem = ({ milestone, index, total }) => {
           }`}
         >
           <IconComponent size={20} />
-
-          {/* Pulse Ring when active */}
-          {isInView && (
-            <span className="absolute inset-0 rounded-full bg-[#C9A55A]/30 animate-ping pointer-events-none" />
-          )}
         </motion.div>
       </div>
 

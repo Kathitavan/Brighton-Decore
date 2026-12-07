@@ -134,6 +134,13 @@ const BrandMarquee = () => {
           animation: marqueeScrollRight 46s linear infinite;
           will-change: transform;
         }
+
+        @media (prefers-reduced-motion: reduce) {
+          .marquee-track-left,
+          .marquee-track-right {
+            animation: none;
+          }
+        }
       `}</style>
     </section>
   );

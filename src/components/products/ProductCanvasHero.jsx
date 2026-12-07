@@ -4,6 +4,7 @@ import React, { useRef, useState, Suspense } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Float, ContactShadows, Environment, Html } from '@react-three/drei';
 import * as THREE from 'three';
+import { useViewportVisibility } from '../../hooks/useViewportVisibility';
 
 // Procedural 3D Architectural Material Assembly (Floating Blinds & Timber Sample)
 function FloatingMaterialAssembly({ activeSample = 'blinds' }) {
@@ -83,10 +84,14 @@ function FloatingMaterialAssembly({ activeSample = 'blinds' }) {
 }
 
 const ProductCanvasHero = () => {
+  const { ref: visibilityRef, isActive: isCanvasActive } = useViewportVisibility();
+
   return (
-    <div className="relative w-full h-[340px] md:h-[420px] rounded-3xl overflow-hidden bg-gradient-to-b from-[#EAE3D2]/40 via-[#FAF8F5]/60 to-transparent border border-[#2B1F17]/10 shadow-sm flex items-center justify-center">
+    <div ref={visibilityRef} className="relative w-full h-[340px] md:h-[420px] rounded-3xl overflow-hidden bg-gradient-to-b from-[#EAE3D2]/40 via-[#FAF8F5]/60 to-transparent border border-[#2B1F17]/10 shadow-sm flex items-center justify-center">
       {/* 3D WebGL Canvas Stage */}
       <Canvas
+        frameloop={isCanvasActive ? 'always' : 'demand'}
+        dpr={[1, 1.5]}
         camera={{ position: [0, 0, 4.5], fov: 45 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         className="w-full h-full cursor-grab active:cursor-grabbing"

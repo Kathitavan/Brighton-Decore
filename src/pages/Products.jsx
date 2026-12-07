@@ -24,6 +24,8 @@ const customDecorProducts = [
     id: 'pinch-pleat-drapery', 
     name: 'Pinch-Pleat Tailored Drapes', 
     category: 'Drapery', 
+    material: 'Belgian Linen & Blackout Lining',
+    variant: 'Floor-to-Ceiling Pinch Pleat',
     desc: 'Bespoke floor-to-ceiling drapery with crisp architectural pinch pleats and tailored blackout lining.', 
     image: '/assets/imgs/decore/french-patio-door-drapery.jpg',
     swatches: [
@@ -37,6 +39,8 @@ const customDecorProducts = [
     id: 'grand-sheer-suite', 
     name: 'Bespoke Sheer & Drape Suite', 
     category: 'Drapery', 
+    material: 'Architectural Voile & Dual-Track Linen',
+    variant: 'Ceiling-Recessed Track Suite',
     desc: 'Grand living room ceiling-recessed drapery with light-diffusing sheer accents for panoramic windows.', 
     image: '/assets/imgs/decore/living-room-custom-drapery.jpg',
     swatches: [
@@ -50,6 +54,8 @@ const customDecorProducts = [
     id: 'motorized-zebra-shades', 
     name: 'Smart Motorized Zebra Blinds', 
     category: 'Motorized', 
+    material: 'Dual-Transition Woven Voile',
+    variant: 'Rechargeable Smart Motor Sync',
     desc: 'Motorized dual-transition sheer and solid bands with multi-window remote synchronisation.', 
     image: '/assets/imgs/decore/motorized-zebra-blinds.jpg',
     swatches: [
@@ -63,6 +69,8 @@ const customDecorProducts = [
     id: 'woven-textured-shades', 
     name: 'Natural Woven Texture Shades', 
     category: 'Drapery', 
+    material: 'Artisanal Bamboo & Woven Reed',
+    variant: 'Light-Filtering Natural Weave',
     desc: 'Artisanal organic bamboo and woven reed roller shades delivering rich organic textures.', 
     image: '/assets/imgs/decore/natural-woven-dining-shades.jpg',
     swatches: [
@@ -79,6 +87,8 @@ const flooringProducts = [
     id: 'hardwood-flooring',
     name: 'Luxury Hardwood Flooring',
     category: 'Flooring',
+    material: 'Solid & Engineered Canadian Hardwood',
+    variant: 'Precision-Milled Timber Planks',
     desc: 'Solid & engineered Canadian timber planks precision-milled for authentic grain warmth and enduring longevity.',
     image: '/assets/imgs/products/hardwood-flooring.jpg',
     swatches: [
@@ -92,6 +102,8 @@ const flooringProducts = [
     id: 'laminate-flooring',
     name: 'High-Density Laminate',
     category: 'Flooring',
+    material: 'Scratch-Resistant AC4/AC5 HDF Core',
+    variant: 'Click-Lock Moisture-Resilient',
     desc: 'Scratch-resistant, click-lock laminate engineered to replicate natural wood with moisture-defying durability.',
     image: '/assets/imgs/products/laminate-flooring.jpg',
     swatches: [
@@ -105,6 +117,8 @@ const flooringProducts = [
     id: 'vinyl-plank-flooring',
     name: 'Luxury Vinyl Plank (LVP)',
     category: 'Flooring',
+    material: '100% Waterproof Rigid SPC Core',
+    variant: 'High-Traffic Family & Basement Rated',
     desc: '100% waterproof rigid-core vinyl plank flooring designed for busy family living, kitchens, and basements.',
     image: '/assets/imgs/products/vinyl-plank.jpg',
     swatches: [
@@ -118,6 +132,8 @@ const flooringProducts = [
     id: 'engineered-chevron-flooring',
     name: 'Engineered Chevron Parquet',
     category: 'Flooring',
+    material: 'Architectural Engineered Hardwood',
+    variant: 'Chevron & Herringbone Cut',
     desc: 'Artisanal chevron and herringbone pattern engineered hardwood delivering architectural distinction and timeless prestige.',
     image: '/assets/imgs/products/engineered-hardwood.jpg',
     swatches: [
@@ -131,6 +147,8 @@ const flooringProducts = [
     id: 'carpet-tile-collection',
     name: 'Modular Carpet Tile',
     category: 'Flooring',
+    material: 'Acoustic Loop & Cut-Pile Nylon',
+    variant: 'Modular Individual-Tile Replaceable',
     desc: 'Commercial-grade acoustic carpet tile systems offering plush underfoot insulation and effortless replacement.',
     image: '/assets/imgs/products/carpet-tile.jpg',
     swatches: [
@@ -147,6 +165,8 @@ const allProducts = [
     id: b.id,
     name: b.name,
     category: 'Blinds',
+    material: b.materialBadge || 'Architectural Blind Textile',
+    variant: b.lightControl || 'Custom Fitted',
     desc: b.shortDesc,
     image: blindImages[b.id] || '/assets/imgs/common/placeholder.jpg',
     swatches: [
@@ -279,15 +299,31 @@ const ProductCard3D = ({ product, index, navigate }) => {
         {/* Action Buttons */}
         <div className="flex items-center gap-2 pt-2">
           <button
-            onClick={() => navigate('/contact', {
-              state: {
+            type="button"
+            onClick={() => {
+              const params = new URLSearchParams({
                 type: 'quote',
-                productName: product.name,
                 productId: product.id,
+                productName: product.name,
                 category: product.category,
-                finish: selectedSwatch?.name,
-              },
-            })}
+                finish: selectedSwatch?.name || '',
+                material: product.material || '',
+                variant: product.variant || '',
+              });
+              navigate(`/contact?${params.toString()}#contact-form`, {
+                state: {
+                  type: 'quote',
+                  productName: product.name,
+                  productId: product.id,
+                  category: product.category,
+                  finish: selectedSwatch?.name || '',
+                  material: product.material || '',
+                  variant: product.variant || '',
+                  productDesc: product.desc || '',
+                  navToken: Date.now(),
+                },
+              });
+            }}
             className={`${styles.primaryBtn} flex-1 text-[10px] uppercase font-bold tracking-widest font-sans py-3 rounded-xl transition-all flex items-center justify-center gap-1.5`}
           >
             <span>Request Quote</span>
@@ -399,7 +435,7 @@ const Products = () => {
               initial={{ opacity: 0, y: 16 }}
               animate={isInView ? { opacity: 1, y: 0 } : {}}
               transition={{ duration: 0.5 }}
-              className="flex items-center gap-3 mb-12"
+              className="flex flex-wrap items-center gap-2.5 sm:gap-3 mb-12"
             >
               {categories.map((cat) => {
                 const isActive = activeCategory === cat;
@@ -455,10 +491,12 @@ const Products = () => {
               We supply custom fabrications. Reach out to our design team to explore bespoke specifications for your space.
             </p>
             <button
-              onClick={() => navigate('/contact', {
+              type="button"
+              onClick={() => navigate('/contact?type=team#contact-form', {
                 state: {
                   type: 'team',
-                  message: 'Inquiry from Products catalog: Talk to Our Team about custom fabrications.'
+                  message: 'Inquiry from Products catalog: Talk to Our Team about custom fabrications.',
+                  navToken: Date.now(),
                 }
               })}
               className="group inline-flex items-center gap-3 bg-[#B89656] text-[#2B1F17] px-8 py-4 rounded-full text-xs uppercase tracking-[0.2em] font-bold font-sans hover:bg-white transition-all shadow-xl"

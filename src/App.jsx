@@ -27,7 +27,12 @@ function App() {
   const isRoomViewer = location.pathname === '/room-viewer';
 
   useEffect(() => {
-    // Initialize Lenis smooth scroll
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (isRoomViewer || reducedMotion) {
+      return undefined;
+    }
+
+    // Initialize Lenis smooth scroll only on standard scrolling pages
     const lenis = new Lenis({
       duration: 0.85,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -52,20 +57,21 @@ function App() {
       },
     });
 
-    if (isRoomViewer) {
-      lenis.stop();
-    } else {
-      lenis.start();
-    }
+    window.__brightonLenis = lenis;
 
+    let rafId = 0;
     function raf(time) {
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      rafId = requestAnimationFrame(raf);
     }
 
-    requestAnimationFrame(raf);
+    rafId = requestAnimationFrame(raf);
 
     return () => {
+      cancelAnimationFrame(rafId);
+      if (window.__brightonLenis === lenis) {
+        delete window.__brightonLenis;
+      }
       lenis.destroy();
     };
   }, [isRoomViewer]);

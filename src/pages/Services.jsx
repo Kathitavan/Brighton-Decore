@@ -213,7 +213,7 @@ const Services = () => {
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-4">
                 <button
-                  onClick={() => navigate('/contact')}
+                  onClick={() => navigate('/contact?type=measurement#contact-form', { state: { type: 'measurement', navToken: Date.now() } })}
                   className="group inline-flex items-center gap-3 bg-[#C9A55A] text-[#0B0E14] px-8 py-4 text-xs uppercase font-bold tracking-[0.2em] font-sans hover:bg-white transition-all duration-300 rounded-full shadow-[0_10px_30px_rgba(201,165,90,0.35)]"
                 >
                   <FileText size={15} />
@@ -370,13 +370,14 @@ const Services = () => {
                       </button>
 
                       <button
-                        onClick={() => navigate('/contact', {
+                        onClick={() => navigate('/contact?type=quote#contact-form', {
                           state: {
                             type: 'quote',
                             productName: activeService.name,
                             productId: activeService.id,
                             category: activeService.category,
                             message: `Price quote inquiry for: ${activeService.name}.`,
+                            navToken: Date.now(),
                           },
                         })}
                         className="text-xs font-sans text-white/70 hover:text-[#C9A55A] transition-colors flex items-center gap-1.5 font-bold"
@@ -549,7 +550,7 @@ const Services = () => {
 
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
-                onClick={() => navigate('/contact')}
+                onClick={() => navigate('/contact?type=measurement#contact-form', { state: { type: 'measurement', navToken: Date.now() } })}
                 className="group inline-flex items-center gap-3 bg-[#C9A55A] text-[#0B0E14] px-8 py-4 text-xs uppercase font-bold tracking-[0.2em] font-sans hover:bg-white transition-all duration-300 rounded-full shadow-2xl"
               >
                 <FileText size={15} />

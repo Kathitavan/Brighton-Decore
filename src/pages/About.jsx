@@ -117,6 +117,35 @@ const statItems = [
 const About = () => {
   const navigate = useNavigate();
   const heroRef = useRef(null);
+  const aboutVideoRef = useRef(null);
+  const [disableVideo] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ||
+      navigator.connection?.saveData
+    );
+  });
+
+  useEffect(() => {
+    const video = aboutVideoRef.current;
+    const el = heroRef.current;
+    if (!video || !el || disableVideo || !window.IntersectionObserver) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && !document.hidden) {
+            video.play().catch(() => {});
+          } else if (!video.paused) {
+            video.pause();
+          }
+        });
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [disableVideo]);
 
   // Parallax zoom & offset for hero video
   const { scrollYProgress } = useScroll({
@@ -159,19 +188,29 @@ const About = () => {
             style={{ scale: videoScale, y: videoY }}
             className="absolute inset-0 z-0 transform-gpu will-change-transform"
           >
-            <video
-              autoPlay
-              loop
-              muted
-              playsInline
-              poster="/assets/imgs/about/hero-poster.jpg"
-              className="w-full h-full object-cover object-center"
-            >
-              <source
-                src="/assets/videos/about/hero-ambient.mp4"
-                type="video/mp4"
+            {disableVideo ? (
+              <img
+                src="/assets/imgs/about/hero-poster.jpg"
+                alt="Brighton Decor Studio"
+                className="w-full h-full object-cover object-center"
               />
-            </video>
+            ) : (
+              <video
+                ref={aboutVideoRef}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="metadata"
+                poster="/assets/imgs/about/hero-poster.jpg"
+                className="w-full h-full object-cover object-center"
+              >
+                <source
+                  src="/assets/videos/about/hero-ambient.mp4"
+                  type="video/mp4"
+                />
+              </video>
+            )}
 
             {/* Radial Vignette Overlay */}
             <div

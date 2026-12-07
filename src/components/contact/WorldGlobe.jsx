@@ -3,6 +3,7 @@ import React, { useRef, useState, Suspense } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { OrbitControls, Html, Float, Stars, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+import { useViewportVisibility } from '../../hooks/useViewportVisibility';
 
 // 1. Math Helper: Convert Lat/Long coordinates to 3D Cartesian Vector3
 export function latLongToVector3(lat, lon, radius = 2.0) {
@@ -200,12 +201,14 @@ function GlobeSkeletonLoader() {
 
 // 5. Main Export Component
 const WorldGlobe = () => {
+  const { ref: visibilityRef, isActive: isCanvasActive } = useViewportVisibility();
+
   const handleOpenGoogleMaps = () => {
     window.open("https://www.google.com/maps/search/?api=1&query=2911B+Cleveland+Ave%2C+Saskatoon%2C+SK+S7K+8A9", "_blank", "noopener,noreferrer");
   };
 
   return (
-    <div className="relative w-full h-[440px] md:h-[540px] rounded-3xl overflow-hidden border border-[#52B788]/35 bg-gradient-to-b from-[#0A120E] via-[#0E1E17] to-[#0A120E] backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.85)]">
+    <div ref={visibilityRef} className="relative w-full h-[440px] md:h-[540px] rounded-3xl overflow-hidden border border-[#52B788]/35 bg-gradient-to-b from-[#0A120E] via-[#0E1E17] to-[#0A120E] backdrop-blur-2xl shadow-[0_30px_90px_rgba(0,0,0,0.85)]">
       
       {/* Header Badge */}
       <div className="absolute top-6 left-6 z-10 pointer-events-none">
@@ -220,6 +223,8 @@ const WorldGlobe = () => {
       {/* R3F Canvas Container */}
       <Suspense fallback={<GlobeSkeletonLoader />}>
         <Canvas
+          frameloop={isCanvasActive ? 'always' : 'demand'}
+          dpr={[1, 1.5]}
           camera={{ position: [0, 0, 5.2], fov: 45 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         >

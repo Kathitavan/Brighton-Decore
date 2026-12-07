@@ -11,8 +11,8 @@ const transformationPairs = [
     id: 'living-room',
     title: 'Living Room Suite',
     subtitle: 'Full Architectural Transformation',
-    beforeImage: '/assets/imgs/before-after/living-room-before.png',
-    afterImage: '/assets/imgs/before-after/living-room-after.png',
+    beforeImage: '/assets/imgs/before-after/living-room-before.webp',
+    afterImage: '/assets/imgs/before-after/living-room-after.webp',
     meta: [
       { num: '01', title: 'WINDOW TREATMENT', desc: 'Sleek motorized zebra blinds with gold fixtures & floor-to-ceiling linen drapery' },
       { num: '02', title: 'FLOORING & RUG', desc: 'Rich Canadian oak hardwood flooring with plush wool geometric area rug' },
@@ -23,8 +23,8 @@ const transformationPairs = [
     id: 'window-focus',
     title: 'Architectural Window',
     subtitle: 'Motorized Solar & Privacy Control',
-    beforeImage: '/assets/imgs/before-after/living-room-before.png',
-    afterImage: '/assets/imgs/before-after/living-room-after.png',
+    beforeImage: '/assets/imgs/before-after/window-before.webp',
+    afterImage: '/assets/imgs/before-after/window-after.webp',
     meta: [
       { num: '01', title: 'SOLAR FILTERING', desc: 'Precision UV glare suppression preserving full outdoor natural light' },
       { num: '02', title: 'SMART MOTORIZATION', desc: 'App & voice-controlled quiet Somfy actuator integration' },
@@ -215,7 +215,8 @@ const TransformationSection = () => {
               src={currentPair.afterImage}
               alt={`${currentPair.title} — After Brighton Decor Transformation`}
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-              loading="eager"
+              loading="lazy"
+              decoding="async"
             />
 
             {/* Left Image (BEFORE - Clipped Layer) */}
@@ -228,7 +229,8 @@ const TransformationSection = () => {
                 alt={`${currentPair.title} — Before Interior Treatment`}
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none max-w-none"
                 style={{ width: sliderRef.current ? `${sliderRef.current.clientWidth}px` : '100%' }}
-                loading="eager"
+                loading="lazy"
+                decoding="async"
               />
             </div>
 

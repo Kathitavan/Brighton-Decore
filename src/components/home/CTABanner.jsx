@@ -58,7 +58,7 @@ const CTABanner = () => {
             >
               <button
                 id="cta-banner-measurement"
-                onClick={() => navigate('/contact')}
+                onClick={() => navigate('/contact?type=measurement#contact-form', { state: { type: 'measurement', navToken: Date.now() } })}
                 className="group relative inline-flex items-center justify-center gap-3 bg-[#C9A55A] text-[#0A0908] px-8 py-5 text-[11px] uppercase font-bold tracking-[0.2em] font-sans hover:bg-white transition-all duration-300 shadow-[0_15px_40px_rgba(201,165,90,0.3)] transform hover:-translate-y-1 rounded-full"
               >
                 <Ruler size={16} />

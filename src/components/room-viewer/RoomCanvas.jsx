@@ -1092,6 +1092,9 @@ const MasterRoom = ({ roomState }) => {
   const floorBump = useMemo(() => createProceduralBump(floorConfig.bumpType), [floorConfig.bumpType]);
   const wallBump = useMemo(() => createProceduralBump('noise'), []);
 
+  useEffect(() => () => floorBump?.dispose(), [floorBump]);
+  useEffect(() => () => wallBump?.dispose(), [wallBump]);
+
   const floorMat = useMemo(() => new THREE.MeshPhysicalMaterial({
     color: floorConfig.color,
     roughness: floorConfig.roughness,
@@ -1228,7 +1231,7 @@ const MasterRoom = ({ roomState }) => {
         intensity={mood.sunI}
         color={mood.sunC}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.00008}
         shadow-normalBias={0.03}
         shadow-camera-near={0.5}
@@ -1247,10 +1250,31 @@ const MasterRoom = ({ roomState }) => {
 // Smooth damped orbit controls, clamped angles, 60fps performance budget
 // ─────────────────────────────────────────────────────────────────────────────
 const RoomCanvas = ({ roomState }) => {
+  const [isMobile, setIsMobile] = React.useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  const [tabHidden, setTabHidden] = React.useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768);
+    const onVisibility = () => setTabHidden(document.hidden);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  const shadowKey = `${roomState.sofaStyle}-${roomState.plantOn}-${roomState.decorOn}-${roomState.blindType}-${roomState.rugColor}`;
+
   return (
     <Canvas
+      frameloop={tabHidden ? 'never' : 'always'}
       shadows={{ type: THREE.PCFSoftShadowMap }}
-      dpr={[1, 2]}
+      dpr={isMobile ? [1, 1.35] : [1, 1.75]}
       gl={{
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.18,
@@ -1276,12 +1300,14 @@ const RoomCanvas = ({ roomState }) => {
         <MasterRoom roomState={roomState} />
 
         <ContactShadows
+          key={shadowKey}
+          frames={1}
           position={[0, 0.002, 0]}
           opacity={0.42}
           scale={12}
           blur={2.4}
           far={6}
-          resolution={1024}
+          resolution={512}
         />
       </Suspense>
     </Canvas>

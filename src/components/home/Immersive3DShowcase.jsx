@@ -28,6 +28,7 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import * as THREE from 'three';
+import { useViewportVisibility } from '../../hooks/useViewportVisibility';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BEAT BOUNDARIES
@@ -1380,6 +1381,11 @@ const CinematicTextOverlay = ({ progress, onCTAClick }) => {
 const Immersive3DShowcase = () => {
   const navigate = useNavigate();
   const containerRef = useRef(null);
+  const { ref: visibilityRef, isActive: isCanvasActive } = useViewportVisibility({ rootMargin: '350px 0px' });
+  const setRefs = useCallback((node) => {
+    containerRef.current = node;
+    visibilityRef.current = node;
+  }, [visibilityRef]);
   const progressRef = useRef(0);
   const [displayProgress, setDisplayProgress] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
@@ -1450,7 +1456,7 @@ const Immersive3DShowcase = () => {
 
   return (
     <section
-      ref={containerRef}
+      ref={setRefs}
       id="the-window"
       className="relative bg-[#0A0908] select-none"
       style={{ height: '460vh', position: 'relative' }}
@@ -1471,11 +1477,12 @@ const Immersive3DShowcase = () => {
 
       {/* Sticky viewport container (pins smoothly for 460vh, releases cleanly into Products) */}
       <div className="sticky top-0 h-screen w-full overflow-hidden" style={{ willChange: 'transform' }}>
-        {/* 3D WebGL Canvas Layer — Mounted immediately with 0 blank delay */}
+        {/* 3D WebGL Canvas Layer — Pauses frameloop automatically when scrolled away */}
         <div className="absolute inset-0 z-0">
           <Canvas
+            frameloop={isCanvasActive ? 'always' : 'demand'}
             shadows
-            dpr={[1, 2]}
+            dpr={isMobile ? [1, 1.35] : [1, 1.75]}
             gl={{
               antialias: true,
               alpha: false,

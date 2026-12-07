@@ -157,22 +157,49 @@ const RoomViewer = () => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
 
-  // Capture canvas screenshot & transition to contact form
-  const handleGetThisLook = () => {
-    let screenshotBase64 = null;
+  // Capture canvas screenshot & transition to contact form (Enquiry / 3D Look)
+  const captureCanvasScreenshot = () => {
     try {
       const canvas = document.querySelector('canvas');
       if (canvas) {
-        screenshotBase64 = canvas.toDataURL('image/png');
+        return canvas.toDataURL('image/png');
       }
     } catch (err) {
       console.warn('[Screenshot Capture] fallback without screenshot:', err.message);
     }
-    navigate('/contact', {
+    return null;
+  };
+
+  const handleGetThisLook = () => {
+    const screenshotBase64 = captureCanvasScreenshot();
+    const query = encodeRoomState(roomState);
+    const configUrl = getShareableUrl();
+    navigate(`/contact?type=3d_studio${query ? `&${query}` : ''}#contact-form`, {
       state: {
         type: '3d_studio',
+        source: '3d_studio',
         roomLook: roomState,
+        configUrl,
         screenshotBase64,
+        navToken: Date.now(),
+      },
+    });
+  };
+
+  // Book Free Measurement from 3D Room Studio (transfers full 3D config + screenshot + opens appointment tab)
+  const handleBookMeasurement = () => {
+    const screenshotBase64 = captureCanvasScreenshot();
+    const query = encodeRoomState(roomState);
+    const configUrl = getShareableUrl();
+    navigate(`/contact?type=measurement&source=3d_studio${query ? `&${query}` : ''}#contact-form`, {
+      state: {
+        type: 'measurement',
+        source: '3d_studio',
+        serviceName: 'Free In-Home Measurement',
+        roomLook: roomState,
+        configUrl,
+        screenshotBase64,
+        navToken: Date.now(),
       },
     });
   };
@@ -1078,7 +1105,8 @@ const RoomViewer = () => {
                 <RefreshCcw size={12} /> Reset to Clean Room
               </button>
               <button
-                onClick={() => navigate('/contact')}
+                type="button"
+                onClick={handleBookMeasurement}
                 className="w-full bg-[#C9A55A] hover:bg-white text-[#0A0908] py-3 rounded-xl text-xs uppercase font-bold tracking-widest transition-all shadow-lg flex items-center justify-center gap-2"
               >
                 <Ruler size={13} />
@@ -1111,20 +1139,31 @@ const RoomViewer = () => {
             <div className="lg:hidden absolute bottom-0 left-0 right-0 z-30 p-3 bg-gradient-to-t from-black/95 via-black/80 to-transparent">
               <div className="flex items-center gap-2 max-w-lg mx-auto">
                 <button
+                  type="button"
                   onClick={() => setMobileDrawerOpen(true)}
-                  className="flex-1 bg-[#C9A55A] text-[#0A0908] py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 shadow-xl"
+                  className="flex-1 bg-white/15 backdrop-blur-md text-white border border-white/25 py-3 px-3 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-xl"
                 >
-                  <Sliders size={14} />
-                  <span>Customize Look</span>
+                  <Sliders size={13} />
+                  <span>Customize</span>
                 </button>
                 <button
-                  onClick={() => setShowSaveModal(true)}
+                  type="button"
+                  onClick={handleBookMeasurement}
+                  className="flex-1 bg-[#C9A55A] text-[#0A0908] py-3 px-3 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-xl"
+                >
+                  <Ruler size={13} />
+                  <span>Book Measurement</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveLook}
                   className="bg-white/10 backdrop-blur-md text-white border border-white/20 p-3 rounded-xl hover:bg-white/20 transition-all"
                   aria-label="Save Look"
                 >
                   <Save size={16} />
                 </button>
                 <button
+                  type="button"
                   onClick={resetRoom}
                   className="bg-white/10 backdrop-blur-md text-white border border-white/20 p-3 rounded-xl hover:bg-white/20 transition-all"
                   aria-label="Reset Look"
@@ -1231,24 +1270,27 @@ const RoomViewer = () => {
                 </div>
 
                 {/* Drawer Bottom CTAs */}
-                <div className="p-4 border-t border-white/10 bg-[#0A0908] flex gap-3 shrink-0">
+                <div className="p-4 border-t border-white/10 bg-[#0A0908] flex gap-2.5 shrink-0">
                   <button
-                    onClick={() => {
-                      setMobileDrawerOpen(false);
-                      handleSaveLook();
-                    }}
-                    className="flex-1 bg-white/10 text-white py-3 rounded-xl text-xs font-bold uppercase tracking-wider"
-                  >
-                    Save Look
-                  </button>
-                  <button
+                    type="button"
                     onClick={() => {
                       setMobileDrawerOpen(false);
                       handleGetThisLook();
                     }}
-                    className="flex-1 bg-[#C9A55A] text-[#0A0908] py-3 rounded-xl text-xs font-bold uppercase tracking-wider"
+                    className="flex-1 bg-white/10 text-white py-3 rounded-xl text-[11px] font-bold uppercase tracking-wider"
                   >
-                    Get This Look →
+                    Get This Look
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      handleBookMeasurement();
+                    }}
+                    className="flex-1 bg-[#C9A55A] text-[#0A0908] py-3 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                  >
+                    <Ruler size={13} />
+                    <span>Book Measurement</span>
                   </button>
                 </div>
               </motion.div>

@@ -126,11 +126,12 @@ const ServiceDrawer = ({ service, isOpen, onClose }) => {
               <button
                 onClick={() => {
                   onClose();
-                  navigate('/contact', {
+                  navigate('/contact?type=measurement#contact-form', {
                     state: {
                       type: 'measurement',
                       serviceName: service.name,
                       message: `Inquiry for Free Site Measurement & Consultation: ${service.name}.`,
+                      navToken: Date.now(),
                     },
                   });
                 }}
@@ -143,13 +144,14 @@ const ServiceDrawer = ({ service, isOpen, onClose }) => {
               <button
                 onClick={() => {
                   onClose();
-                  navigate('/contact', {
+                  navigate('/contact?type=quote#contact-form', {
                     state: {
                       type: 'quote',
                       productName: service.name,
                       productId: service.id,
                       category: service.category || 'Service Inquiry',
                       message: `Price quote inquiry for: ${service.name}.`,
+                      navToken: Date.now(),
                     },
                   });
                 }}

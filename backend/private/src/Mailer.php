@@ -220,6 +220,12 @@ final class Mailer
         $rows .= '<tr><td style="padding:8px 12px;color:#A8A29E;">Flooring:</td><td style="padding:8px 12px;color:#FFFFFF;">' . $e((string)($roomLook['floorType'] ?? 'standard')) . '</td></tr>';
         $rows .= '<tr><td style="padding:8px 12px;color:#A8A29E;">Wall Tone:</td><td style="padding:8px 12px;color:#FFFFFF;">' . $e((string)($roomLook['wallColor'] ?? '')) . '</td></tr>';
         $rows .= '<tr><td style="padding:8px 12px;color:#A8A29E;">Lighting Mode:</td><td style="padding:8px 12px;color:#FFFFFF;">' . $e((string)($roomLook['lightMode'] ?? 'bright')) . '</td></tr>';
+        if (!empty($roomLook['sofaStyle']) || !empty($roomLook['sofaColor'])) {
+            $rows .= '<tr><td style="padding:8px 12px;color:#A8A29E;">Seating:</td><td style="padding:8px 12px;color:#FFFFFF;">' . $e((string)($roomLook['sofaStyle'] ?? 'modern')) . ' (' . $e((string)($roomLook['sofaColor'] ?? '')) . ')</td></tr>';
+        }
+        if (!empty($roomLook['configUrl'])) {
+            $rows .= '<tr><td style="padding:8px 12px;color:#A8A29E;">3D Config Link:</td><td style="padding:8px 12px;color:#C9A55A;word-break:break-all;">' . $e((string)$roomLook['configUrl']) . '</td></tr>';
+        }
         return $rows;
     }
 
