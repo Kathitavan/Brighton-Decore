@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:api": "node scripts/dev-server.js",
     "build": "vite build",
+    "package:hostinger": "npm run build && node scripts/build-hostinger-package.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

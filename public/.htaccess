@@ -1,0 +1,68 @@
+# ==============================================================================
+# Brighton Decor — Hostinger Apache Configuration (public_html/.htaccess)
+# ==============================================================================
+
+Options -Indexes
+
+# 1. Force HTTPS & Clean SPA / API Routing
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Redirect HTTP to HTTPS on live domains (skip localhost/127.0.0.1)
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$ [NC]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Block direct access to hidden dotfiles (except .well-known for SSL)
+  RewriteRule "(^|/)\.(?!well-known/)" - [F,L]
+
+  # Exclude /api/ from React SPA rewrite so PHP API endpoints execute normally
+  RewriteRule ^api(/|$) - [L]
+
+  # Serve existing files & directories directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # SPA Fallback: Route all other frontend paths to index.html
+  RewriteRule ^ /index.html [L]
+</IfModule>
+
+# 2. Protect Sensitive Files & Configuration Artifacts
+<FilesMatch "^(\.env.*|composer\.(json|lock)|package(-lock)?\.json|.*\.sql|.*\.log|.*\.bak|.*\.ini)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# 3. Production Security Response Headers
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set X-XSS-Protection "1; mode=block"
+
+  # Prevent stale caching of HTML entrypoint & API
+  <FilesMatch "\.(html)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+
+  # Long-term immutable cache for hashed Vite static bundles & media
+  <FilesMatch "\.(js|css|webp|jpg|jpeg|png|svg|woff2|mp4)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+# 4. Gzip Compression for Text Assets
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/javascript application/json image/svg+xml
+</IfModule>

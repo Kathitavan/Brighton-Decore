@@ -1,107 +1,234 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, useInView } from 'framer-motion';
-import { Phone, Mail, MapPin, Send, Clock, ChevronDown, Ruler, Sparkles, CheckCircle2, ShieldCheck, Navigation, AlertCircle, Loader2 } from 'lucide-react';
+import { Phone, Mail, Clock, ChevronDown, Ruler, CheckCircle2, ShieldCheck, AlertCircle, Loader2, Send, Calendar, MessageSquare } from 'lucide-react';
 import PageTransition from '../components/common/PageTransition';
 import SEO from '../components/common/SEO';
 import WorldGlobe from '../components/contact/WorldGlobe';
 import ModernMap from '../components/contact/ModernMap';
 import InnovativeAddressBlock from '../components/common/InnovativeAddressBlock';
 import { company, faqItems } from '../config/company';
-import { submitLead } from '../services/leadService';
+import { fetchCsrfToken, submitLead } from '../services/leadService';
 import styles from '../styles/pages/contact.module.css';
+
+const TIME_WINDOWS = [
+  'Morning (9:00 AM - 12:00 PM)',
+  'Afternoon (12:00 PM - 3:00 PM)',
+  'Late Afternoon (3:00 PM - 5:00 PM)',
+  'Flexible / Any Time',
+];
+
+function getLocalTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 const Contact = () => {
   const location = useLocation();
+  const todayIso = useMemo(() => getLocalTodayIso(), []);
+
   const [formState, setFormState] = useState({
     name: '',
     email: '',
     phone: '',
     service: '',
+    subject: '',
     message: '',
     website: '', // Honeypot field
     preferredDate: '',
     preferredTime: '',
+    propertyAddress: '',
   });
 
-  const [leadType, setLeadType] = useState('general');
+  const [leadType, setLeadType] = useState('measurement');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [submissionMeta, setSubmissionMeta] = useState(null);
   const [referenceId, setReferenceId] = useState('');
   const [expandedFaq, setExpandedFaq] = useState(null);
   const formRef = useRef(null);
   const isInView = useInView(formRef, { once: true, margin: '-50px' });
 
-  // Handle incoming route handshakes (3D studio, quote, measurement, team)
+  const isAppointmentMode = leadType === 'measurement' || leadType === 'consultation';
+
+  // Pre-warm CSRF session token on page mount
+  useEffect(() => {
+    fetchCsrfToken().catch(() => {
+      // Token will be fetched again on submit if backend is reachable
+    });
+  }, []);
+
+  // Handle incoming route handshakes (3D studio, quote, measurement, team, general)
   useEffect(() => {
     const state = location.state || {};
-    const determinedType = state.type || (state.roomLook ? '3d_studio' : 'general');
+    const determinedType = state.type || (state.roomLook ? '3d_studio' : 'measurement');
     setLeadType(determinedType);
+    setError(null);
+    setFieldErrors({});
 
     if (determinedType === '3d_studio' && state.roomLook) {
       const { blindType, curtainColor, floorType, wallColor } = state.roomLook;
       setFormState((prev) => ({
         ...prev,
         service: 'Window Blinds & Custom Room Look',
+        subject: '3D Room Studio Design Consultation',
         message: `Inquiry from 3D Room Studio:\n• Blinds: ${blindType || 'None'}\n• Drapery: ${curtainColor !== 'none' ? 'Yes' : 'None'}\n• Room Floor Tone: ${floorType || 'Standard'}\n• Wall Tone: ${wallColor || '#F5F0E8'}\nLooking for an in-home measurement and detailed quote.`,
       }));
     } else if (determinedType === 'quote') {
+      const defaultSubject = `Price Quote Request: ${state.productName || 'Custom Product'}`;
       setFormState((prev) => ({
         ...prev,
         service: state.category ? `${state.category} Quote` : 'Product Price Quote',
+        subject: defaultSubject,
         message: state.message || `Price quote inquiry for: ${state.productName || 'Custom Product'}${state.productId ? ` (${state.productId})` : ''}${state.finish ? ` in ${state.finish} finish` : ''}.`,
       }));
-    } else if (determinedType === 'measurement') {
+    } else if (determinedType === 'measurement' || determinedType === 'consultation') {
       setFormState((prev) => ({
         ...prev,
-        service: state.serviceName || 'Free Site Measurement',
-        message: state.message || 'Requesting a complimentary in-home site measurement and consultation.',
+        service: state.serviceName || prev.service || 'Free Site Measurement & Consultation',
+        subject: prev.subject || 'Free Site Measurement Booking',
+        message: state.message || prev.message || '',
       }));
     } else if (determinedType === 'team') {
       setFormState((prev) => ({
         ...prev,
         service: 'Design Consultation',
+        subject: 'Custom Fabrication Inquiry — Design Team',
         message: state.message || 'Inquiry from website: Talk to Our Team about custom fabrications.',
       }));
     }
   }, [location.state]);
 
-  const handleChange = (e) => setFormState({ ...formState, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormState((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
+
+  const handleModeSwitch = (targetMode) => {
+    setLeadType(targetMode);
+    setError(null);
+    setFieldErrors({});
+  };
+
+  const validateClientSide = () => {
+    const errs = {};
+    const nameTrim = formState.name.trim();
+    const emailTrim = formState.email.trim();
+    const phoneTrim = formState.phone.trim();
+
+    if (nameTrim.length < 2 || nameTrim.length > 100) {
+      errs.name = 'Please enter your full name (2–100 characters).';
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailTrim)) {
+      errs.email = 'Please enter a valid email address.';
+    }
+
+    if (isAppointmentMode) {
+      const phoneDigits = phoneTrim.replace(/\D/g, '');
+      if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+        errs.phone = 'Please enter a valid phone number so we can confirm your appointment.';
+      }
+      if (!formState.preferredDate) {
+        errs.preferredDate = 'Please select your preferred appointment date.';
+      } else if (formState.preferredDate < todayIso) {
+        errs.preferredDate = 'Appointment date cannot be in the past.';
+      }
+      if (!formState.preferredTime) {
+        errs.preferredTime = 'Please select a preferred time window.';
+      }
+    } else {
+      if (phoneTrim) {
+        const phoneDigits = phoneTrim.replace(/\D/g, '');
+        if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+          errs.phone = 'Please enter a valid phone number (7–15 digits) or leave blank.';
+        }
+      }
+      if (formState.subject.trim().length < 3) {
+        errs.subject = 'Please enter a subject (at least 3 characters).';
+      }
+      if (formState.message.trim().length < 10) {
+        errs.message = 'Please enter a message of at least 10 characters.';
+      }
+    }
+
+    return errs;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
+    if (loading) return;
+
     setError(null);
+    const clientErrors = validateClientSide();
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors);
+      setError(Object.values(clientErrors)[0]);
+      return;
+    }
+
+    setFieldErrors({});
+    setLoading(true);
 
     try {
       const payload = {
         type: leadType,
-        name: formState.name,
-        email: formState.email,
-        phone: formState.phone,
-        message: formState.message,
+        name: formState.name.trim(),
+        email: formState.email.trim(),
+        phone: formState.phone.trim(),
+        service: formState.service,
+        subject: formState.subject.trim(),
+        message: formState.message.trim(),
         website: formState.website, // Honeypot (silent drop if filled)
       };
 
-      if (leadType === '3d_studio') {
-        payload.roomLook = location.state?.roomLook;
-        payload.screenshotBase64 = location.state?.screenshotBase64;
+      if (location.state?.roomLook) {
+        payload.roomLook = location.state.roomLook;
+        if (location.state?.screenshotBase64) {
+          payload.screenshotBase64 = location.state.screenshotBase64;
+        }
+      }
+
+      if (isAppointmentMode) {
+        payload.serviceName = formState.service || location.state?.serviceName || 'Free Site Measurement';
+        payload.preferredDate = formState.preferredDate;
+        payload.preferredTime = formState.preferredTime;
+        payload.propertyAddress = formState.propertyAddress.trim();
       } else if (leadType === 'quote') {
         payload.productName = location.state?.productName;
         payload.productId = location.state?.productId;
-      } else if (leadType === 'measurement') {
-        payload.serviceName = location.state?.serviceName || formState.service;
-        payload.preferredDate = formState.preferredDate;
-        payload.preferredTime = formState.preferredTime;
       }
 
       const res = await submitLead(payload);
       setReferenceId(res.referenceId);
+      setSubmissionMeta({
+        isAppointment: isAppointmentMode,
+        emailDispatched: Boolean(res.emailDispatched),
+        preferredDate: formState.preferredDate,
+        preferredTime: formState.preferredTime,
+        service: payload.serviceName || formState.service || formState.subject,
+        email: formState.email.trim(),
+      });
       setSubmitted(true);
     } catch (err) {
       console.error('[Lead Submission Error]:', err);
-      setError(err.message || 'Unable to submit your request. Please call us directly at +1 (306) 580-6476.');
+      if (err.fieldErrors && typeof err.fieldErrors === 'object') {
+        setFieldErrors(err.fieldErrors);
+      }
+      setError(err.message || `Unable to submit your request. Please call us directly at ${company.phone}.`);
     } finally {
       setLoading(false);
     }
@@ -111,7 +238,7 @@ const Contact = () => {
     <PageTransition>
       <SEO
         title="Book a Free Site Measurement & Consultation"
-        description="Schedule your complimentary zero-cost, no-obligation window measurement and custom window decor consultation with Brighton Decor Ltd in Saskatoon, SK. Call +1 (306) 580-6476."
+        description={`Schedule your complimentary zero-cost, no-obligation window measurement and custom window decor consultation with ${company.name} in Saskatoon, SK. Call ${company.phone}.`}
       />
       <div className={styles.contactPage}>
         
@@ -211,7 +338,7 @@ const Contact = () => {
                     >
                       {company.phone}
                     </a>
-                    <span className="text-[11px] text-white/50 font-sans">Mon–Sat: 9 AM – 6 PM</span>
+                    <span className="text-[11px] text-white/50 font-sans">{company.hours.weekdays} · {company.hours.time}</span>
                   </div>
                 </div>
 
@@ -284,7 +411,7 @@ const Contact = () => {
                 <ModernMap />
               </motion.div>
 
-              {/* Right 6 Columns: VIP Concierge Measurement Booking Form */}
+              {/* Right 6 Columns: VIP Concierge Measurement Booking & Contact Form */}
               <motion.div
                 initial={{ opacity: 0, y: 30 }}
                 animate={isInView ? { opacity: 1, y: 0 } : {}}
@@ -297,44 +424,110 @@ const Contact = () => {
                       <CheckCircle2 size={38} />
                     </div>
 
-                    <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#52B788]/20 border border-[#52B788] mb-5">
+                    <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#52B788]/20 border border-[#52B788] mb-4">
                       <span className="text-xs uppercase font-mono tracking-[0.2em] text-[#52B788] font-bold">
                         REFERENCE: {referenceId}
                       </span>
                     </div>
 
-                    <h3 className="font-serif text-white text-3xl font-bold mb-3">Request Confirmed!</h3>
+                    {submissionMeta?.isAppointment && (
+                      <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-sans font-semibold mb-4">
+                        Status: Pending Confirmation
+                      </div>
+                    )}
+
+                    <h3 className="font-serif text-white text-3xl font-bold mb-3">
+                      {submissionMeta?.isAppointment ? 'Appointment Request Received' : 'Enquiry Received'}
+                    </h3>
+
                     <p className="text-white/80 text-base font-sans font-light max-w-md mx-auto leading-relaxed mb-4">
-                      Thank you for choosing Brighton Decor Ltd. A confirmation receipt has been dispatched to{' '}
-                      <strong className="text-[#52B788]">{formState.email}</strong>.
+                      {submissionMeta?.isAppointment
+                        ? 'Thank you for choosing Brighton Decor Ltd. Your appointment request has been saved, and our team will contact you to confirm your appointment slot.'
+                        : 'Thank you for contacting Brighton Decor Ltd. Your message has been received and our team will reply within 1 business day.'}
                     </p>
+
+                    {submissionMeta?.isAppointment && (
+                      <div className="w-full max-w-md bg-white/[0.04] border border-white/10 rounded-xl p-4 text-left text-xs font-sans text-white/80 space-y-1.5 mb-5">
+                        <div><strong className="text-[#52B788]">Service:</strong> {submissionMeta.service}</div>
+                        <div><strong className="text-[#52B788]">Requested Date:</strong> {submissionMeta.preferredDate}</div>
+                        <div><strong className="text-[#52B788]">Requested Window:</strong> {submissionMeta.preferredTime}</div>
+                      </div>
+                    )}
+
                     <p className="text-white/60 text-xs font-sans max-w-sm mx-auto mb-8">
-                      Our Saskatoon design concierge will contact you within 1 business day to confirm your details.
+                      {submissionMeta?.emailDispatched
+                        ? <>An acknowledgement email has been sent to <strong className="text-[#52B788]">{submissionMeta?.email}</strong>.</>
+                        : <>Please save your reference code (<strong className="text-[#52B788]">{referenceId}</strong>) for your records.</>}
                     </p>
+
                     <button
                       onClick={() => {
                         setSubmitted(false);
                         setReferenceId('');
+                        setSubmissionMeta(null);
+                        setFormState((prev) => ({
+                          ...prev,
+                          message: '',
+                          preferredDate: '',
+                          preferredTime: '',
+                          propertyAddress: '',
+                        }));
                       }}
                       className="px-8 py-3 rounded-full bg-[#52B788] text-[#0A120E] font-bold text-xs uppercase tracking-widest font-sans hover:bg-white transition-all shadow-lg"
                     >
-                      Submit Another Inquiry
+                      Submit Another Request
                     </button>
                   </div>
                 ) : (
                   <div className={styles.glassCard}>
                     
                     {/* Live Availability Ticker */}
-                    <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#52B788]/15 border border-[#52B788]/40 mb-8">
+                    <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#52B788]/15 border border-[#52B788]/40 mb-6">
                       <div className="flex items-center gap-2.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-[#52B788] animate-pulse" />
                         <span className="text-xs font-sans text-[#52B788] font-bold">
-                          {leadType === '3d_studio' ? '3D Studio Look Loaded' : (leadType === 'quote' ? 'Priority Quote Queue Active' : '3 Free Site Measurement Slots Open This Week')}
+                          {leadType === '3d_studio'
+                            ? '3D Studio Look Loaded'
+                            : leadType === 'quote'
+                            ? 'Priority Quote Queue Active'
+                            : 'Free Site Measurement Slots Open This Week'}
                         </span>
                       </div>
                       <span className="text-[10px] uppercase font-mono tracking-wider text-white/60 hidden sm:inline">
                         Saskatoon Hub
                       </span>
+                    </div>
+
+                    {/* Interactive Mode Switcher: Appointment Booking vs General Enquiry */}
+                    <div className="grid grid-cols-2 gap-2 p-1.5 rounded-xl bg-black/35 border border-[#52B788]/25 mb-6" role="tablist" aria-label="Request Type">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={isAppointmentMode}
+                        onClick={() => handleModeSwitch('measurement')}
+                        className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-sans font-bold uppercase tracking-wider transition-all ${
+                          isAppointmentMode
+                            ? 'bg-[#52B788] text-[#0A120E] shadow-md'
+                            : 'text-white/70 hover:text-white'
+                        }`}
+                      >
+                        <Calendar size={14} />
+                        <span>Book Appointment</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={!isAppointmentMode}
+                        onClick={() => handleModeSwitch(leadType === '3d_studio' || leadType === 'quote' || leadType === 'team' ? leadType : 'general')}
+                        className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-sans font-bold uppercase tracking-wider transition-all ${
+                          !isAppointmentMode
+                            ? 'bg-[#52B788] text-[#0A120E] shadow-md'
+                            : 'text-white/70 hover:text-white'
+                        }`}
+                      >
+                        <MessageSquare size={14} />
+                        <span>Send Enquiry</span>
+                      </button>
                     </div>
 
                     <div className="flex items-center gap-3 mb-6">
@@ -343,15 +536,27 @@ const Contact = () => {
                       </div>
                       <div>
                         <h3 className="font-serif text-white text-2xl font-bold">
-                          {leadType === '3d_studio' ? 'Finalize Your 3D Look' : (leadType === 'quote' ? 'Request Product Quote' : (leadType === 'team' ? 'Connect With Our Team' : 'Book Free Site Measurement'))}
+                          {isAppointmentMode
+                            ? 'Book Free Site Measurement'
+                            : leadType === '3d_studio'
+                            ? 'Finalize Your 3D Look'
+                            : leadType === 'quote'
+                            ? 'Request Product Quote'
+                            : leadType === 'team'
+                            ? 'Connect With Our Team'
+                            : 'Send Us an Enquiry'}
                         </h3>
-                        <p className="text-white/60 text-xs font-sans">Zero cost · Professional measurement · Guaranteed precision</p>
+                        <p className="text-white/60 text-xs font-sans">
+                          {isAppointmentMode
+                            ? 'Zero cost · Select your preferred date & time · Subject to team confirmation'
+                            : 'Zero obligation · Fast reply from our Saskatoon specialists'}
+                        </p>
                       </div>
                     </div>
 
                     {/* Error Banner */}
                     {error && (
-                      <div className="mb-6 p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs font-sans flex items-start gap-3">
+                      <div role="alert" className="mb-6 p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs font-sans flex items-start gap-3">
                         <AlertCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
                         <div>
                           <strong>Submission Note:</strong> {error}
@@ -359,7 +564,7 @@ const Contact = () => {
                       </div>
                     )}
 
-                    <form onSubmit={handleSubmit} className="space-y-6">
+                    <form onSubmit={handleSubmit} noValidate className="space-y-5">
                       {/* Anti-spam Honeypot field (hidden from legitimate humans) */}
                       <div className="hidden" aria-hidden="true" style={{ display: 'none', position: 'absolute', left: '-9999px' }}>
                         <label htmlFor="contact-website">Leave this field blank</label>
@@ -374,7 +579,7 @@ const Contact = () => {
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="space-y-2">
                           <label htmlFor="contact-name" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
                             Full Name *
@@ -384,11 +589,14 @@ const Contact = () => {
                             name="name"
                             type="text"
                             required
+                            maxLength={100}
                             value={formState.name}
                             onChange={handleChange}
                             placeholder="Jane Smith"
                             className={styles.formInput}
+                            aria-invalid={Boolean(fieldErrors.name)}
                           />
+                          {fieldErrors.name && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.name}</p>}
                         </div>
 
                         <div className="space-y-2">
@@ -400,33 +608,40 @@ const Contact = () => {
                             name="email"
                             type="email"
                             required
+                            maxLength={191}
                             value={formState.email}
                             onChange={handleChange}
                             placeholder="jane@example.com"
                             className={styles.formInput}
+                            aria-invalid={Boolean(fieldErrors.email)}
                           />
+                          {fieldErrors.email && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.email}</p>}
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="space-y-2">
                           <label htmlFor="contact-phone" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
-                            Phone Number
+                            Phone Number {isAppointmentMode ? '*' : ''}
                           </label>
                           <input
                             id="contact-phone"
                             name="phone"
                             type="tel"
+                            required={isAppointmentMode}
+                            maxLength={25}
                             value={formState.phone}
                             onChange={handleChange}
                             placeholder="+1 (306) 000-0000"
                             className={styles.formInput}
+                            aria-invalid={Boolean(fieldErrors.phone)}
                           />
+                          {fieldErrors.phone && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.phone}</p>}
                         </div>
 
                         <div className="space-y-2">
                           <label htmlFor="contact-service" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
-                            Service Interested In
+                            Service Interested In {isAppointmentMode ? '*' : ''}
                           </label>
                           <select
                             id="contact-service"
@@ -436,30 +651,117 @@ const Contact = () => {
                             className={styles.formInput}
                           >
                             <option value="" className="bg-[#0A120E] text-white">Select a service...</option>
+                            <option className="bg-[#0A120E] text-white">Free Site Measurement & Consultation</option>
                             <option className="bg-[#0A120E] text-white">Window Blinds & Custom Room Look</option>
                             <option className="bg-[#0A120E] text-white">Window Blinds (Roller, Zebra, Honeycomb)</option>
                             <option className="bg-[#0A120E] text-white">Custom Drapery & Curtains</option>
                             <option className="bg-[#0A120E] text-white">Smart Motorized Shading & Automation</option>
                             <option className="bg-[#0A120E] text-white">Luxury Flooring</option>
                             <option className="bg-[#0A120E] text-white">Full Home Window Treatment Package</option>
-                            <option className="bg-[#0A120E] text-white">Free Site Measurement & Consultation</option>
                           </select>
                         </div>
                       </div>
 
+                      {isAppointmentMode ? (
+                        <>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div className="space-y-2">
+                              <label htmlFor="contact-date" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
+                                Preferred Date *
+                              </label>
+                              <input
+                                id="contact-date"
+                                name="preferredDate"
+                                type="date"
+                                required
+                                min={todayIso}
+                                value={formState.preferredDate}
+                                onChange={handleChange}
+                                className={styles.formInput}
+                                style={{ colorScheme: 'dark' }}
+                                aria-invalid={Boolean(fieldErrors.preferredDate)}
+                              />
+                              {fieldErrors.preferredDate && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.preferredDate}</p>}
+                            </div>
+
+                            <div className="space-y-2">
+                              <label htmlFor="contact-time" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
+                                Preferred Time Window *
+                              </label>
+                              <select
+                                id="contact-time"
+                                name="preferredTime"
+                                required
+                                value={formState.preferredTime}
+                                onChange={handleChange}
+                                className={styles.formInput}
+                                aria-invalid={Boolean(fieldErrors.preferredTime)}
+                              >
+                                <option value="" className="bg-[#0A120E] text-white">Select a time window...</option>
+                                {TIME_WINDOWS.map((slot) => (
+                                  <option key={slot} value={slot} className="bg-[#0A120E] text-white">
+                                    {slot}
+                                  </option>
+                                ))}
+                              </select>
+                              {fieldErrors.preferredTime && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.preferredTime}</p>}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <label htmlFor="contact-address" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
+                              Property Address / Neighbourhood (Optional)
+                            </label>
+                            <input
+                              id="contact-address"
+                              name="propertyAddress"
+                              type="text"
+                              maxLength={255}
+                              value={formState.propertyAddress}
+                              onChange={handleChange}
+                              placeholder="e.g., Rosewood / Stonebridge, Saskatoon"
+                              className={styles.formInput}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="space-y-2">
+                          <label htmlFor="contact-subject" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
+                            Subject *
+                          </label>
+                          <input
+                            id="contact-subject"
+                            name="subject"
+                            type="text"
+                            required
+                            maxLength={180}
+                            value={formState.subject}
+                            onChange={handleChange}
+                            placeholder="e.g., Quote for Living Room Zebra Blinds"
+                            className={styles.formInput}
+                            aria-invalid={Boolean(fieldErrors.subject)}
+                          />
+                          {fieldErrors.subject && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.subject}</p>}
+                        </div>
+                      )}
+
                       <div className="space-y-2">
                         <label htmlFor="contact-message" className="text-[11px] uppercase tracking-[0.2em] text-white/70 font-sans font-bold">
-                          Tell Us About Your Home Project
+                          Tell Us About Your Home Project {isAppointmentMode ? '(Optional)' : '*'}
                         </label>
                         <textarea
                           id="contact-message"
                           name="message"
                           rows={4}
+                          required={!isAppointmentMode}
+                          maxLength={3000}
                           value={formState.message}
                           onChange={handleChange}
                           placeholder="Number of windows, room types, preferred style, estimated timeframe..."
                           className={`${styles.formInput} resize-none`}
+                          aria-invalid={Boolean(fieldErrors.message)}
                         />
+                        {fieldErrors.message && <p className="text-red-300 text-[11px] font-sans">{fieldErrors.message}</p>}
                       </div>
 
                       <button
@@ -477,11 +779,13 @@ const Contact = () => {
                           ) : (
                             <>
                               <span>
-                                {leadType === 'quote'
+                                {isAppointmentMode
+                                  ? 'Request Appointment'
+                                  : leadType === 'quote'
                                   ? 'Request Price Quote'
-                                  : (leadType === 'team'
-                                    ? 'Connect With Design Team'
-                                    : 'Confirm Measurement Booking')}
+                                  : leadType === 'team'
+                                  ? 'Connect With Design Team'
+                                  : 'Send Enquiry'}
                               </span>
                               <Send size={15} />
                             </>

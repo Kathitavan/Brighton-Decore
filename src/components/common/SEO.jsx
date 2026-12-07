@@ -3,22 +3,30 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-const DEFAULT_IMAGE = 'https://brightondecor.co/assets/imgs/main%20logo.png';
-const BASE_URL = 'https://brightondecor.co';
+function resolveBaseUrl() {
+  const envUrl = import.meta.env.VITE_SITE_URL;
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return 'https://brightondecor.co';
+}
 
 export default function SEO({
   title,
   description,
   canonical,
-  ogImage = DEFAULT_IMAGE,
+  ogImage,
   ogType = 'website',
   schema,
 }) {
   const location = useLocation();
-  const fullUrl = `${BASE_URL}${location.pathname}`;
+  const baseUrl = resolveBaseUrl();
+  const resolvedOgImage = ogImage || `${baseUrl}/assets/imgs/main%20logo.png`;
+  const fullUrl = `${baseUrl}${location.pathname}`;
   const canonicalUrl = canonical || fullUrl;
-  const siteTitle = title 
-    ? `${title} | Brighton Decor Ltd` 
+  const siteTitle = title
+    ? `${title} | Brighton Decor Ltd`
     : 'Brighton Decor Ltd | Window Blinds, Custom Drapery & Motorized Shading — Saskatoon, SK';
 
   useEffect(() => {
@@ -47,12 +55,12 @@ export default function SEO({
     if (description) setMetaTag('property', 'og:description', description);
     setMetaTag('property', 'og:url', canonicalUrl);
     setMetaTag('property', 'og:type', ogType);
-    setMetaTag('property', 'og:image', ogImage);
+    setMetaTag('property', 'og:image', resolvedOgImage);
 
     // 4. Twitter Card Tags
     setMetaTag('name', 'twitter:title', siteTitle);
     if (description) setMetaTag('name', 'twitter:description', description);
-    setMetaTag('name', 'twitter:image', ogImage);
+    setMetaTag('name', 'twitter:image', resolvedOgImage);
 
     // 5. Canonical Link
     let canonicalEl = document.querySelector('link[rel="canonical"]');
@@ -78,11 +86,10 @@ export default function SEO({
     }
 
     return () => {
-      // Clean up dynamic schema on unmount if route changes
       const s = document.getElementById('page-structured-data');
       if (s) s.remove();
     };
-  }, [siteTitle, description, canonicalUrl, ogImage, ogType, schema]);
+  }, [siteTitle, description, canonicalUrl, resolvedOgImage, ogType, schema]);
 
   return null;
 }

@@ -420,7 +420,15 @@ const ServicesTeaser = () => {
                             <button
                               onClick={() => {
                                 closeModal();
-                                navigate('/contact');
+                                navigate('/contact', {
+                                  state: {
+                                    type: 'quote',
+                                    productName: blind.name,
+                                    productId: blind.id,
+                                    category: 'Window Blinds',
+                                    message: `Price quote inquiry for: ${blind.name}.`,
+                                  },
+                                });
                               }}
                               className="flex-1 inline-flex items-center justify-center gap-1.5 text-[9px] font-bold tracking-wider uppercase font-sans text-[#C9A55A] border border-[#C9A55A]/40 py-2.5 px-3 rounded-lg hover:bg-[#C9A55A] hover:text-[#0A0908] transition-all"
                             >
@@ -479,7 +487,15 @@ const ServicesTeaser = () => {
                             <button
                               onClick={() => {
                                 closeModal();
-                                navigate('/contact');
+                                navigate('/contact', {
+                                  state: {
+                                    type: 'quote',
+                                    productName: item.name,
+                                    productId: item.id,
+                                    category: 'Smart Motorized Shading',
+                                    message: `Price quote inquiry for: ${item.name}.`,
+                                  },
+                                });
                               }}
                               className="flex-1 inline-flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-wider uppercase font-sans text-[#C9A55A] border border-[#C9A55A]/40 py-2.5 px-3 rounded-lg hover:bg-[#C9A55A] hover:text-[#0A0908] transition-all"
                             >
@@ -538,7 +554,15 @@ const ServicesTeaser = () => {
                             <button
                               onClick={() => {
                                 closeModal();
-                                navigate('/contact');
+                                navigate('/contact', {
+                                  state: {
+                                    type: 'quote',
+                                    productName: item.name,
+                                    productId: item.id,
+                                    category: 'Window Coverings',
+                                    message: `Price quote inquiry for: ${item.name}.`,
+                                  },
+                                });
                               }}
                               className="w-full inline-flex items-center justify-center gap-1.5 text-[10px] font-bold tracking-wider uppercase font-sans text-[#C9A55A] border border-[#C9A55A]/40 py-2.5 px-3 rounded-lg hover:bg-[#C9A55A] hover:text-[#0A0908] transition-all"
                             >

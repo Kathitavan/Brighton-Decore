@@ -1,0 +1,20 @@
+{
+  "name": "brighton-decor/api",
+  "description": "Brighton Decor PHP 8.2+ REST API backend for Hostinger shared hosting",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.2",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "ext-mbstring": "*",
+    "phpmailer/phpmailer": "^7.4"
+  },
+  "autoload": {
+    "psr-4": {
+      "BrightonDecor\\": "private/src/"
+    }
+  }
+}

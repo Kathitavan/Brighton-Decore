@@ -1,0 +1,25 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Block direct HTTP access to bootstrap.php
+  RewriteRule ^bootstrap\.php$ - [F,L]
+
+  # Map extensionless API routes to .php endpoints
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME}.php -f
+  RewriteRule ^(.+?)/?$ $1.php [L,QSA]
+</IfModule>
+
+# Protect sensitive file extensions inside /api/
+<FilesMatch "\.(env|log|sql|bak|md|json|lock|ini)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

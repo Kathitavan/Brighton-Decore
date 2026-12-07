@@ -370,7 +370,15 @@ const Services = () => {
                       </button>
 
                       <button
-                        onClick={() => navigate('/contact')}
+                        onClick={() => navigate('/contact', {
+                          state: {
+                            type: 'quote',
+                            productName: activeService.name,
+                            productId: activeService.id,
+                            category: activeService.category,
+                            message: `Price quote inquiry for: ${activeService.name}.`,
+                          },
+                        })}
                         className="text-xs font-sans text-white/70 hover:text-[#C9A55A] transition-colors flex items-center gap-1.5 font-bold"
                       >
                         <span>Request Quote</span>
